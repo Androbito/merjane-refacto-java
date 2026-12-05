@@ -2,10 +2,13 @@ package com.nimbleways.springboilerplate.services.implementations;
 
 import com.nimbleways.springboilerplate.entities.Order;
 import com.nimbleways.springboilerplate.entities.Product;
+import com.nimbleways.springboilerplate.entities.ProductType;
 import com.nimbleways.springboilerplate.repositories.OrderRepository;
-import com.nimbleways.springboilerplate.repositories.ProductRepository;
+import com.nimbleways.springboilerplate.services.implementations.stock.ProductStockHandler;
 
-import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 import org.springframework.stereotype.Service;
@@ -14,14 +17,11 @@ import org.springframework.stereotype.Service;
 public class OrderService {
 
     private final OrderRepository orderRepository;
-    private final ProductRepository productRepository;
-    private final ProductService productService;
+    private final Map<ProductType, ProductStockHandler> stockHandlers = new EnumMap<>(ProductType.class);
 
-    public OrderService(OrderRepository orderRepository, ProductRepository productRepository,
-            ProductService productService) {
+    public OrderService(OrderRepository orderRepository, List<ProductStockHandler> stockHandlers) {
         this.orderRepository = orderRepository;
-        this.productRepository = productRepository;
-        this.productService = productService;
+        stockHandlers.forEach(handler -> this.stockHandlers.put(handler.supportedType(), handler));
     }
 
     /**
@@ -31,38 +31,14 @@ public class OrderService {
     public Long processOrder(Long orderId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new NoSuchElementException("Order " + orderId + " not found"));
-        for (Product product : order.getItems()) {
-            processProduct(product);
-        }
+        order.getItems().forEach(this::processProduct);
         return order.getId();
     }
 
-    private void processProduct(Product p) {
-        if (p.getType().equals("NORMAL")) {
-            if (p.getAvailable() > 0) {
-                p.setAvailable(p.getAvailable() - 1);
-                productRepository.save(p);
-            } else {
-                int leadTime = p.getLeadTime();
-                if (leadTime > 0) {
-                    productService.notifyDelay(leadTime, p);
-                }
-            }
-        } else if (p.getType().equals("SEASONAL")) {
-            if ((LocalDate.now().isAfter(p.getSeasonStartDate()) && LocalDate.now().isBefore(p.getSeasonEndDate())
-                    && p.getAvailable() > 0)) {
-                p.setAvailable(p.getAvailable() - 1);
-                productRepository.save(p);
-            } else {
-                productService.handleSeasonalProduct(p);
-            }
-        } else if (p.getType().equals("EXPIRABLE")) {
-            if (p.getAvailable() > 0 && p.getExpiryDate().isAfter(LocalDate.now())) {
-                p.setAvailable(p.getAvailable() - 1);
-                productRepository.save(p);
-            } else {
-                productService.handleExpiredProduct(p);
-            }
-        }
+    /** Products of an unknown type are ignored, as they always have been. */
+    private void processProduct(Product product) {
+        ProductType.fromCode(product.getType())
+                .map(stockHandlers::get)
+                .ifPresent(handler -> handler.handleOrder(product));
     }
 }
