@@ -22,9 +22,9 @@ class NormalProductStockHandler extends AbstractProductStockHandler {
 
     @Override
     public void handleOrder(Product product) {
-        if (product.getAvailable() > 0) {
+        if (product.hasStock()) {
             takeOneFromStock(product);
-        } else if (product.getLeadTime() > 0) {
+        } else if (product.hasLeadTime()) {
             notifyDelay(product);
         }
     }

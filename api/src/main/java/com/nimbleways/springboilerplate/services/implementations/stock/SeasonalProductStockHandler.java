@@ -33,17 +33,14 @@ class SeasonalProductStockHandler extends AbstractProductStockHandler {
     @Override
     public void handleOrder(Product product) {
         LocalDate today = LocalDate.now(clock);
-        boolean inSeason = today.isAfter(product.getSeasonStartDate()) && today.isBefore(product.getSeasonEndDate());
 
-        if (inSeason && product.getAvailable() > 0) {
+        if (product.isInSeason(today) && product.hasStock()) {
             takeOneFromStock(product);
-        } else if (today.plusDays(product.getLeadTime()).isAfter(product.getSeasonEndDate())) {
-            notifications().sendOutOfStockNotification(product.getName());
-            product.setAvailable(0);
-            save(product);
-        } else if (product.getSeasonStartDate().isAfter(today)) {
-            notifications().sendOutOfStockNotification(product.getName());
-            save(product);
+        } else if (product.restockLandsAfterSeason(today)) {
+            product.markOutOfStock();
+            notifyOutOfStock(product);
+        } else if (product.seasonHasNotStarted(today)) {
+            notifyOutOfStock(product);
         } else {
             notifyDelay(product);
         }

@@ -31,12 +31,11 @@ class ExpirableProductStockHandler extends AbstractProductStockHandler {
     public void handleOrder(Product product) {
         LocalDate today = LocalDate.now(clock);
 
-        if (product.getAvailable() > 0 && product.getExpiryDate().isAfter(today)) {
+        if (product.hasStock() && !product.isExpired(today)) {
             takeOneFromStock(product);
         } else {
-            notifications().sendExpirationNotification(product.getName(), product.getExpiryDate());
-            product.setAvailable(0);
-            save(product);
+            product.markOutOfStock();
+            notifyExpired(product);
         }
     }
 }

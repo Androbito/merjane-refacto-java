@@ -4,7 +4,7 @@ import com.nimbleways.springboilerplate.entities.Product;
 import com.nimbleways.springboilerplate.repositories.ProductRepository;
 import com.nimbleways.springboilerplate.services.implementations.NotificationService;
 
-/** Operations shared by every product type: take a unit from stock, or announce a restock delay. */
+/** Outcomes shared by every product type: a unit is taken from stock, or the customer is notified. */
 abstract class AbstractProductStockHandler implements ProductStockHandler {
 
     private final ProductRepository productRepository;
@@ -16,12 +16,8 @@ abstract class AbstractProductStockHandler implements ProductStockHandler {
         this.notificationService = notificationService;
     }
 
-    protected NotificationService notifications() {
-        return notificationService;
-    }
-
     protected void takeOneFromStock(Product product) {
-        product.setAvailable(product.getAvailable() - 1);
+        product.takeOneFromStock();
         productRepository.save(product);
     }
 
@@ -30,7 +26,13 @@ abstract class AbstractProductStockHandler implements ProductStockHandler {
         notificationService.sendDelayNotification(product.getLeadTime(), product.getName());
     }
 
-    protected void save(Product product) {
+    protected void notifyOutOfStock(Product product) {
         productRepository.save(product);
+        notificationService.sendOutOfStockNotification(product.getName());
+    }
+
+    protected void notifyExpired(Product product) {
+        productRepository.save(product);
+        notificationService.sendExpirationNotification(product.getName(), product.getExpiryDate());
     }
 }
